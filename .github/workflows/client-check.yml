@@ -1,0 +1,38 @@
+name: Check client
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: android, build: "apk --debug" }
+          - { os: windows-latest, platform: windows, build: "windows --release" }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash, working-directory: client }
+    env:
+      APP_NAME: IDONT
+      APP_ID: com.idont.client
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with: { distribution: temurin, java-version: "17" }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Create project
+        run: |
+          flutter create --platforms=${{ matrix.platform }} --project-name idont_client .
+          rm -f test/widget_test.dart
+          python ${{ matrix.platform == 'android' && 'tool/prepare.py' || 'tool/prepare_windows.py' }}
+          flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - run: flutter build ${{ matrix.build }}
